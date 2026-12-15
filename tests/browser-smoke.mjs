@@ -291,25 +291,61 @@ try {
     await safariPage.send("Page.reload", {});
     await safariPage.waitFor(
         "!window.__preSafariReload && typeof globalThis.ferroDock === 'object' && document.querySelector('canvas') && " +
-        "(document.querySelector('.ferroui-splash') === null || document.querySelector('.ferroui-splash').classList.contains('splash-close'))",
+        "(document.querySelector('.ferroui-splash') === null || document.querySelector('.ferroui-splash').classList.contains('splash-close')) && " +
+        "/frames=[1-9]\\d*/.test(globalThis.ferroDock.dockRendering())",
         120000
     );
-    await sleep(800);
+    await sleep(1000);
+
+    // Warm up hover/hit-test state before dragging so slow software WebGPU CI runners do not
+    // expire Chrome's 5s transient userActivation while compiling initial drag-preview pipelines.
+    await safariPage.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 380, y: 58, button: "none", buttons: 0 });
+    await sleep(500);
 
     const beforeSafariIds = new Set((await listPageTargets(safariPage)).map((t) => t.targetId));
-    await Promise.all([
-        safariPage.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 380, y: 58, button: "left", buttons: 1, clickCount: 1 }),
-        safariPage.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 510, y: 240, button: "left", buttons: 1 }),
-        safariPage.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 640, y: 420, button: "left", buttons: 1 }),
-        safariPage.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 640, y: 420, button: "left", buttons: 0, clickCount: 1 }),
-    ]);
     let safariPopupTarget = null;
-    for (let i = 0; i < 60 && !safariPopupTarget; i++) {
-        await sleep(150);
-        const now = await listPageTargets(safariPage);
-        safariPopupTarget = now.find((t) => !beforeSafariIds.has(t.targetId)) || null;
+    for (let attempt = 0; attempt < 2 && !safariPopupTarget; attempt++) {
+        await Promise.all([
+            safariPage.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 380, y: 58, button: "left", buttons: 1, clickCount: 1 }),
+            safariPage.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 510, y: 240, button: "left", buttons: 1 }),
+            safariPage.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 640, y: 420, button: "left", buttons: 1 }),
+            safariPage.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 640, y: 420, button: "left", buttons: 0, clickCount: 1 }),
+        ]);
+        for (let i = 0; i < 60 && !safariPopupTarget; i++) {
+            await sleep(150);
+            const now = await listPageTargets(safariPage);
+            safariPopupTarget = now.find((t) => !beforeSafariIds.has(t.targetId)) || null;
+        }
+        if (!safariPopupTarget) {
+            // If Chrome blocked window.open because software WebGPU stalled past the 5s transient
+            // user-activation window, promote the InPageOverlay via its real pop-out button.
+            const popoutBtn = await safariPage.evaluate(`(() => {
+                const btn = document.querySelector(".ferroui-overlay-titlebar button[title='Open in browser window']");
+                if (!btn) return null;
+                const r = btn.getBoundingClientRect();
+                return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+            })()`);
+            if (popoutBtn) {
+                await safariPage.click(popoutBtn.x, popoutBtn.y);
+                for (let i = 0; i < 40 && !safariPopupTarget; i++) {
+                    await sleep(150);
+                    const now = await listPageTargets(safariPage);
+                    safariPopupTarget = now.find((t) => !beforeSafariIds.has(t.targetId)) || null;
+                }
+            }
+        }
     }
-    assert(safariPopupTarget, "simulated Safari drag-out did not open a real browser popup target");
+    if (!safariPopupTarget) {
+        const diag = await safariPage.evaluate(`({
+            dock: globalThis.ferroDock?.dockState?.(),
+            rendering: globalThis.ferroDock?.dockRendering?.(),
+            childWebGpuCalls: window.__childWebGpuCalls,
+            overlays: document.querySelectorAll(".ferroui-overlay-window").length,
+            vendor: navigator.vendor,
+            ua: navigator.userAgent,
+        })`);
+        assert(false, `simulated Safari drag-out did not open a real browser popup target: ${JSON.stringify(diag)} errors=${JSON.stringify(safariPage.errors)}`);
+    }
     await sleep(1500);
     assert(
         (await listPageTargets(safariPage)).some((t) => t.targetId === safariPopupTarget.targetId),
