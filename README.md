@@ -1,9 +1,9 @@
 # FerroUI.Dock
 
-Standalone browser WebAssembly host for the **FerroDock ReactiveUI** docking workspace sample, built on [FerroUI](https://github.com/wieslawsoltes/FerroUI) (`FerroUI/` submodule pinned to `feat/browser-multi-window`) with:
+Standalone browser WebAssembly host for the **FerroDock ReactiveUI** docking workspace sample, built on [FerroUI](https://github.com/wieslawsoltes/FerroUI) (`FerroUI/` submodule pinned to `main`) with:
 
 - **ProGPU WebGPU backend only** (`ferroui-browser` with `default-features = false, features = ["progpu"]` — verified zero Skia, Vello, HarfBuzz, or `wgpu` in the browser WASM graph).
-- **Real multi-window browser support enabled by default** (`BrowserPlatformOptions::enable_browser_windows = true`): floating FerroDock `HostWindow` panels open in real separate OS browser windows via `window.open("about:blank", "_blank", "popup=yes,...")`, with automatic `InPageOverlay` fallback (and one-click `↗` pop-out promotion) when a browser blocks popups.
+- **Real multi-window browser support enabled by default** (`BrowserPlatformOptions::enable_browser_windows = true`): floating FerroDock `HostWindow` panels open in real separate OS browser windows via `window.open("about:blank", "_blank", "popup=yes,...")` across Chrome, Edge, Firefox, and Safari/WebKit (automatic zero-copy direct WebGPU on Chromium/Firefox, automatic opener-realm proxy WebGPU + end-of-frame 2D blit on WebKit/Safari without touching child-realm WebGPU), with automatic `InPageOverlay` fallback (and one-click `↗` pop-out promotion) when a browser blocks popups.
 - **Optimized WASM + Brotli -11 delivery** (`--brotli`): packages `ferro_dock_browser.wasm.br` decoded on the fly by `ferroui-loader.js` while downloading (using native browser Brotli `DecompressionStream` where available and a compact WASM Brotli decoder fallback otherwise), plus **separate Inter font assets** (`ferroui-fonts-inter/separate-assets`) fetched in parallel outside the `.wasm` binary.
 - **Multi-window application state & Hash SPA navigation**: wires `BrowserNavigationHistory` in `Hash` mode (`#/Home`, `#/Dashboard`, browser Back/Forward) and `BrowserAppState` session persistence (saving layout JSON and open floating window snapshots across reload, closing stale popups cleanly on `pagehide`).
 
@@ -34,7 +34,7 @@ Measured with `node FerroUI/scripts/browser/module-sizes.mjs target/browser/ferr
 ### 1. Clone with submodules
 
 ```sh
-git clone --recurse-submodules https://github.com/FerroUI/FerroUI.Dock.git
+git clone --recurse-submodules https://github.com/wieslawsoltes/FerroUI.Dock.git
 cd FerroUI.Dock
 git -C FerroUI submodule update --init third_party/ProGPU
 ```

@@ -34,5 +34,7 @@ jobs:
       # Guarantee the browser graph stays strictly ProGPU-only (no Skia, Vello, HarfBuzz, or wgpu).
       browser-script: bash scripts/check-renderer.sh wasm32-unknown-emscripten
       smoke: true
+      browser-tests: node tests/browser-smoke.mjs "$SITE"
+      browser-tests-setup: ':'
       pages: true
       size-report: ${{ inputs.size-report || false }}

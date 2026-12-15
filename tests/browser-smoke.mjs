@@ -219,8 +219,128 @@ try {
     );
     console.log("ok    BrowserAppState persisted layout & window snapshot across reload and closed stale popup");
 
+    // 5. Real mouse drag-out of Document1 tab opens a real popup that survives >1.5s of
+    //    pollPopups() heartbeats (after document.open() updates location.href) and renders live UI.
+    const targetsBeforeDrag = await listPageTargets(page);
+    const beforeDragIds = new Set(targetsBeforeDrag.map((t) => t.targetId));
+    await Promise.all([
+        page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 380, y: 58, button: "left", buttons: 1, clickCount: 1 }),
+        page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 510, y: 240, button: "left", buttons: 1 }),
+        page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 640, y: 420, button: "left", buttons: 1 }),
+        page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 640, y: 420, button: "left", buttons: 0, clickCount: 1 }),
+    ]);
+    let dragPopupTarget = null;
+    for (let i = 0; i < 60 && !dragPopupTarget; i++) {
+        await sleep(150);
+        const now = await listPageTargets(page);
+        dragPopupTarget = now.find((t) => !beforeDragIds.has(t.targetId)) || null;
+    }
+    assert(dragPopupTarget, "real mouse drag-out of Document1 did not open a real browser popup target");
+    // Wait past multiple 200ms pollPopups() heartbeats to confirm the popup stays open.
+    await sleep(1500);
+    const aliveAfterHeartbeat = await listPageTargets(page);
+    assert(
+        aliveAfterHeartbeat.some((t) => t.targetId === dragPopupTarget.targetId),
+        "dragged-out popup closed unexpectedly during pollPopups() heartbeat"
+    );
+    const dragPopup = await attachPopupTarget(page, dragPopupTarget.targetId);
+    const dragShot = await dragPopup.screenshot();
+    assert(colours(dragShot) > 10, `dragged-out popup canvas appears blank (${colours(dragShot)} colours)`);
+    console.log(`ok    real mouse drag-out popup survived heartbeats and rendered live pixels (${colours(dragShot)} colours)`);
+
     assert(page.errors.length === 0, `page reported errors:\n${page.errors.join("\n")}`);
-    console.log("all 4 FerroUI.Dock ProGPU multi-window checks passed");
 } finally {
     await page.close();
 }
+
+// 6. Simulated macOS Safari WebKit mode: verify isWebKitEngine() skips child-realm WebGPU
+//    probing completely (strict trap throws if childCanvas.getContext("webgpu") is ever called),
+//    automatically selects opener-realm proxy rendering + end-of-frame 2D blit, survives
+//    pollPopups() heartbeats, and renders crisp live pixels with zero WebGPU validation errors.
+const safariPage = await open(site, { width: 1280, height: 800, network: true });
+try {
+    await safariPage.send("Emulation.setUserAgentOverride", {
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15",
+        platform: "MacIntel",
+    });
+    await safariPage.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `
+            Object.defineProperty(Navigator.prototype, "vendor", {
+                get() { return "Apple Computer, Inc."; },
+                configurable: true,
+            });
+            const __origOpen = window.open.bind(window);
+            window.__childWebGpuCalls = 0;
+            window.open = function(...args) {
+                const popup = __origOpen(...args);
+                if (popup && popup.HTMLCanvasElement && popup.HTMLCanvasElement.prototype) {
+                    const origGetContext = popup.HTMLCanvasElement.prototype.getContext;
+                    popup.HTMLCanvasElement.prototype.getContext = function(type, ...rest) {
+                        if (type === "webgpu") {
+                            window.__childWebGpuCalls++;
+                            throw new Error("Safari WebKit must never call childCanvas.getContext('webgpu')");
+                        }
+                        return origGetContext.call(this, type, ...rest);
+                    };
+                }
+                return popup;
+            };
+        `,
+    });
+    await safariPage.evaluate("window.__preSafariReload = true");
+    await safariPage.send("Page.reload", {});
+    await safariPage.waitFor(
+        "!window.__preSafariReload && typeof globalThis.ferroDock === 'object' && document.querySelector('canvas') && " +
+        "(document.querySelector('.ferroui-splash') === null || document.querySelector('.ferroui-splash').classList.contains('splash-close'))",
+        120000
+    );
+    await sleep(800);
+
+    const beforeSafariIds = new Set((await listPageTargets(safariPage)).map((t) => t.targetId));
+    await Promise.all([
+        safariPage.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 380, y: 58, button: "left", buttons: 1, clickCount: 1 }),
+        safariPage.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 510, y: 240, button: "left", buttons: 1 }),
+        safariPage.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 640, y: 420, button: "left", buttons: 1 }),
+        safariPage.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 640, y: 420, button: "left", buttons: 0, clickCount: 1 }),
+    ]);
+    let safariPopupTarget = null;
+    for (let i = 0; i < 60 && !safariPopupTarget; i++) {
+        await sleep(150);
+        const now = await listPageTargets(safariPage);
+        safariPopupTarget = now.find((t) => !beforeSafariIds.has(t.targetId)) || null;
+    }
+    assert(safariPopupTarget, "simulated Safari drag-out did not open a real browser popup target");
+    await sleep(1500);
+    assert(
+        (await listPageTargets(safariPage)).some((t) => t.targetId === safariPopupTarget.targetId),
+        "simulated Safari popup closed unexpectedly during pollPopups() heartbeat"
+    );
+
+    const safariInfo = await safariPage.evaluate(`(() => {
+        const b = globalThis.__ferrouiProGpuBridge;
+        const modes = [];
+        for (const [id, entry] of b.canvases.entries()) {
+            if (entry.crossWindow) modes.push(b.getCanvasPresentationMode(id));
+        }
+        return {
+            childWebGpuCalls: window.__childWebGpuCalls,
+            modes,
+            validationErrors: b.validationErrors ?? [],
+            pendingProxyHandles: b.proxySurfaceHandles?.size ?? -1,
+        };
+    })()`);
+    assert(safariInfo.childWebGpuCalls === 0, `WebKit trap triggered: ${safariInfo.childWebGpuCalls} child getContext('webgpu') call(s)`);
+    assert(safariInfo.modes.includes("proxy"), `expected proxy presentation mode on Safari UA, got ${JSON.stringify(safariInfo.modes)}`);
+    assert(safariInfo.validationErrors.length === 0, `WebGPU validation errors: ${safariInfo.validationErrors.join("; ")}`);
+    assert(safariInfo.pendingProxyHandles === 0, `leaked proxy surface handles: ${safariInfo.pendingProxyHandles}`);
+
+    const safariPopup = await attachPopupTarget(safariPage, safariPopupTarget.targetId);
+    const safariShot = await safariPopup.screenshot();
+    assert(colours(safariShot) > 10, `simulated Safari proxy popup appears blank (${colours(safariShot)} colours)`);
+    assert(safariPage.errors.length === 0, `Safari mode page reported errors:\n${safariPage.errors.join("\n")}`);
+    console.log(`ok    simulated macOS Safari WebKit proxy drag-out rendered live pixels with 0 child WebGPU calls (${colours(safariShot)} colours)`);
+    console.log("all 6 FerroUI.Dock ProGPU multi-window checks passed");
+} finally {
+    await safariPage.close();
+}
+
