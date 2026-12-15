@@ -110,6 +110,7 @@ ferroui-controls-flip-view = { version = "=0.7.0-preview.1", path = "FerroUI/src
 ferroui-pdfium-sys = { version = "=0.7.0-preview.1", path = "FerroUI/src/FerroUI.Pdfium.Sys" }
 ferroui-controls-pdf = { version = "=0.7.0-preview.1", path = "FerroUI/src/FerroUI.Controls.Pdf" }
 ferroui-controls-icons = { version = "=0.7.0-preview.1", path = "FerroUI/src/FerroUI.Controls.Icons" }
+ferroui-controls-virtual-image = { version = "=0.7.0-preview.1", path = "FerroUI/src/FerroUI.Controls.VirtualImage" }
 ferroui-treedatagrid-core = { version = "=0.7.0-preview.1", path = "FerroUI/src/TreeDataGrid/FerroUI.TreeDataGrid.Core" }
 ferroui-controls-treedatagrid = { version = "=0.7.0-preview.1", path = "FerroUI/src/TreeDataGrid/FerroUI.Controls.TreeDataGrid" }
 ferroui-static-view-locator = { version = "=0.7.0-preview.1", path = "FerroUI/src/StaticViewLocator/FerroUI.StaticViewLocator" }
