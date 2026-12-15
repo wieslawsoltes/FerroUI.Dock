@@ -1,0 +1,32 @@
+[package]
+name = "ferro-dock-browser"
+description = "Browser WebAssembly host for the FerroDock ReactiveUI sample with ProGPU WebGPU, real browser windows, and Brotli delivery"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+autotests = false
+autobenches = false
+autoexamples = false
+
+[[bin]]
+name = "ferro-dock-browser"
+path = "src/main.rs"
+
+[dependencies]
+ferrodock-reactiveui-sample = { workspace = true }
+ferrodock-ferro = { workspace = true }
+ferrodock-model = { workspace = true }
+ferrodock-settings = { workspace = true }
+ferroui-base = { workspace = true }
+ferroui-controls = { workspace = true }
+ferroui-reactiveui-controls = { workspace = true }
+# ProGPU-only browser backend (JS-WebGPU binary bridge: zero Skia, zero Vello, zero HarfBuzz, zero wgpu).
+ferroui-browser = { workspace = true, default-features = false, features = ["progpu"] }
+ferroui-progpu = { workspace = true }
+# Inter fonts are served as separate site assets fetched in parallel by ferroui-loader.js
+# instead of embedded inside the .wasm binary.
+ferroui-fonts-inter = { workspace = true, features = ["separate-assets"] }
+wasm-bindgen = { workspace = true }

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      size-report:
+        description: Include detailed WASM size breakdown in the workflow summary
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  app:
+    uses: wieslawsoltes/FerroUI/.github/workflows/app.yml@main
+    with:
+      test: ''
+      check: |
+        -p ferro-dock-browser
+      browser-package: ferro-dock-browser
+      # GitHub Pages compresses with gzip only: package the ProGPU module as brotli -11
+      # (`ferro_dock_browser.wasm.br`), decoded while downloading by ferroui-loader.js.
+      browser-brotli: true
+      # Guarantee the browser graph stays strictly ProGPU-only (no Skia, Vello, HarfBuzz, or wgpu).
+      browser-script: bash scripts/check-renderer.sh wasm32-unknown-emscripten
+      smoke: true
+      pages: true
+      size-report: ${{ inputs.size-report || false }}

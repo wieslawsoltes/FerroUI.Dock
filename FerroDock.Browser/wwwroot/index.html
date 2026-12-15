@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <title>FerroUI.Dock — ProGPU Multi-Window Docking</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./app.css" />
+    <link rel="modulepreload" href="./main.js" />
+    <link rel="modulepreload" href="./ferro-dock-browser.js" />
+    <link rel="modulepreload" href="./ferroui.js" />
+    <link rel="modulepreload" href="./ferroui-loader.js" />
+    <link rel="preload" href="./ferro_dock_browser.wasm" as="fetch" type="application/wasm" crossorigin />
+</head>
+
+<body style="margin: 0; overflow: hidden">
+<div id="out">
+    <div class="ferroui-splash">
+        <div class="ferroui-splash-inner">
+            <svg width="52" height="52" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect width="64" height="64" rx="14" fill="currentColor" />
+                <rect x="19" y="14" width="8" height="36" rx="2" class="mark-glyph" />
+                <rect x="19" y="14" width="27" height="8" rx="2" class="mark-glyph" />
+                <rect x="19" y="29" width="20" height="7" rx="2" class="mark-glyph" />
+            </svg>
+            <div>
+                <h2>FerroUI.Dock</h2>
+                <p>Loading ProGPU WebGPU workspace&hellip;</p>
+            </div>
+        </div>
+    </div>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+
+</html>
